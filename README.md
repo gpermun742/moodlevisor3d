@@ -1,3 +1,3 @@
 Se necesita un html llammado index para funcionar en github.
 
-Version actual del index: aristasgruesasyfina.html
+index.html vacío, el visor será un html aparte.
