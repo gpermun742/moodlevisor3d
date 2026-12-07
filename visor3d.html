@@ -1,0 +1,2133 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Visor 3D configurable</title>
+
+  <!-- three.js (versión fijada) -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <style>
+    :root {
+      --fondo1: #F54927;
+      --fondo2: #0E5B6B;
+    }
+
+    body {
+      font-family: system-ui, sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: #f3f5f7;
+      color: #222;
+    }
+
+    main {
+      max-width: 900px;
+      margin: auto;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    input.nombre {
+      width: 170px;
+      padding: 9px 8px;
+      border: 1px solid #bbb;
+      border-radius: 7px;
+      background: #f1f1f1;
+      color: #333;
+      font-size: 14px;
+      text-overflow: ellipsis;
+      cursor: default;
+    }
+
+    input.hex {
+      width: 84px;
+      padding: 9px 8px;
+      border: 1px solid #bbb;
+      border-radius: 7px;
+      background: white;
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+      font-size: 14px;
+      text-transform: uppercase;
+    }
+
+    #infoRejilla {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.45);
+      color: #fff;
+      font-size: 12px;
+      pointer-events: none;
+    }
+
+    .controles {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 15px;
+    }
+
+    button, select, input[type="number"] {
+      padding: 9px 12px;
+      border: 1px solid #bbb;
+      border-radius: 7px;
+      background: white;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    input[type="number"] {
+      width: 56px;
+      padding-left: 8px;
+      padding-right: 4px;
+      cursor: text;
+    }
+
+    button:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 2px solid #1a73e8;
+      outline-offset: 2px;
+    }
+
+    button.activo {
+      outline: 2px solid #333;
+      outline-offset: 2px;
+      font-weight: bold;
+    }
+
+    /* Botones de color de las aristas (C, M, Y, K) */
+    button.color {
+      min-width: 38px;
+      padding: 9px 0;
+      font-weight: 700;
+      color: #000;
+    }
+
+    button.color[data-color="k"] {
+      color: #fff;
+    }
+
+    button.icono {
+      min-width: 38px;
+      padding: 9px 8px;
+    }
+
+    /* Modo Medir: cotas y medidas dibujadas sobre el visor */
+    #superposicion {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    #superposicion text {
+      font: 600 13px system-ui, sans-serif;
+      fill: #111;
+      stroke: #fff;
+      stroke-width: 3px;
+      paint-order: stroke;
+      stroke-linejoin: round;
+      text-anchor: middle;
+      dominant-baseline: middle;
+    }
+
+    #infoMedida {
+      position: absolute;
+      left: 10px;
+      top: 10px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.55);
+      color: #fff;
+      font-size: 12px;
+      pointer-events: none;
+    }
+
+    #visor.midiendo canvas { cursor: crosshair; }
+
+    #toast {
+      position: absolute;
+      left: 50%;
+      bottom: 10px;
+      transform: translateX(-50%);
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.6);
+      color: #fff;
+      font-size: 12px;
+      pointer-events: none;
+    }
+
+    #panelEnlace {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      top: 10px;
+      padding: 8px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.7);
+    }
+
+    #panelEnlace input {
+      width: 100%;
+      box-sizing: border-box;
+      font-size: 13px;
+    }
+
+    /* Con el bloqueo activo, arrastrar gira la pieza */
+    #visor.bloqueado canvas { cursor: grab; }
+    #visor.bloqueado canvas:active { cursor: grabbing; }
+
+    /* Botones de fondo con su color */
+    #botonFondo1 { background: var(--fondo1); color: #fff; }
+    #botonFondo2 { background: var(--fondo2); color: #fff; }
+
+    #visor {
+      position: relative;
+      width: 100%;
+      height: 450px;
+      background: var(--fondo2);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    /* Fondo transparente: se muestra un tablero (la captura PNG sale sin fondo) */
+    #visor.transparente {
+      background-color: #fff;
+      background-image:
+        linear-gradient(45deg, #cfcfcf 25%, transparent 25%, transparent 75%, #cfcfcf 75%),
+        linear-gradient(45deg, #cfcfcf 25%, transparent 25%, transparent 75%, #cfcfcf 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 10px 10px;
+    }
+
+    #botonFondoTr,
+    #opacidadPieza {
+      background-color: #fff;
+      background-image:
+        linear-gradient(45deg, #cfcfcf 25%, transparent 25%, transparent 75%, #cfcfcf 75%),
+        linear-gradient(45deg, #cfcfcf 25%, transparent 25%, transparent 75%, #cfcfcf 75%);
+      background-size: 10px 10px;
+      background-position: 0 0, 5px 5px;
+      color: #222;
+      font-weight: 600;
+      text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff;
+    }
+
+    #visor.arrastrando {
+      outline: 3px dashed #1a73e8;
+      outline-offset: 4px;
+    }
+
+    #visor canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    #estado {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      text-align: center;
+      color: white;
+      font-size: 15px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <div class="controles" id="barra">
+      <button id="botonArchivo" type="button" data-mostrar="archivo">Subir archivo</button>
+      <input id="archivo" type="file" hidden>
+      <input id="nombreArchivo" class="nombre" type="text" readonly data-mostrar="nombrearchivo"
+        placeholder="Sin archivo" aria-label="Archivo abierto" title="Archivo abierto">
+
+      <button id="botonAristas" type="button" data-mostrar="aristas">Aristas</button>
+      <button id="botonOcultas" type="button" data-mostrar="ocultas" title="Aristas ocultas (discontinuas)">Ocultas</button>
+      <input id="grosorAristas" type="number" data-mostrar="grosor"
+        aria-label="Grosor de las aristas (píxeles)"
+        title="Grosor de las aristas (píxeles)">
+
+      <button type="button" class="color" data-color="c" data-mostrar="c" aria-label="Aristas en cian" title="Cian">C</button>
+      <button type="button" class="color" data-color="m" data-mostrar="m" aria-label="Aristas en magenta" title="Magenta">M</button>
+      <button type="button" class="color" data-color="y" data-mostrar="y" aria-label="Aristas en amarillo" title="Amarillo">Y</button>
+      <button type="button" class="color" data-color="k" data-mostrar="k" aria-label="Aristas en negro" title="Negro">K</button>
+
+      <input id="colorPieza" class="hex" type="text" maxlength="7" spellcheck="false" autocomplete="off"
+        data-mostrar="colorpieza" placeholder="Color"
+        aria-label="Cambiar color de la pieza (HEX)"
+        title="Cambiar color de la pieza (HEX). Vacío = color original">
+      <input id="opacidadPieza" type="number" min="0" max="100" step="10" value="100"
+        data-mostrar="opacidad"
+        aria-label="Opacidad de la pieza (%)"
+        title="Opacidad de la pieza (%)">
+
+      <button id="botonCentrar" type="button" data-mostrar="centrar">Centrar</button>
+      <button id="botonGirarX" type="button" class="icono" data-mostrar="girarx" aria-label="Girar la pieza 90° sobre el eje X (horizontal)" title="Girar la pieza 90° sobre el eje X (horizontal)">🔄X</button>
+      <button id="botonGirarY" type="button" class="icono" data-mostrar="girary" aria-label="Girar la pieza 90° sobre el eje Y (vertical)" title="Girar la pieza 90° sobre el eje Y (vertical)">🔄Y</button>
+      <button id="botonGirarZ" type="button" class="icono" data-mostrar="girarz" aria-label="Girar la pieza 90° sobre el eje Z (profundidad)" title="Girar la pieza 90° sobre el eje Z (profundidad)">🔄Z</button>
+      <button id="botonBloqueo" type="button" class="icono" data-mostrar="bloqueo" aria-label="Bloquear la cámara: solo girar la pieza" title="Bloquear la cámara: solo girar la pieza">🔒</button>
+      <button id="botonMedir" type="button" class="icono" data-mostrar="medir" aria-label="Medir: dimensiones de la pieza y distancia entre dos vértices" title="Medir: dimensiones de la pieza y distancia entre dos vértices">📏</button>
+
+      <button type="button" data-orientacion="left" data-mostrar="left" title="Vista de la cara izquierda">Left</button>
+      <button type="button" data-orientacion="topleft" data-mostrar="topleft" title="Vista superior, mirando desde la cara izquierda">Top left</button>
+      <button type="button" data-orientacion="right" data-mostrar="right" title="Vista de la cara derecha">Right</button>
+      <button type="button" data-orientacion="topright" data-mostrar="topright" title="Vista superior, mirando desde la cara derecha">Top right</button>
+
+      <button id="botonRejillaSuelo" type="button" data-mostrar="rejillasuelo" title="Rejilla en el suelo">▦ Suelo</button>
+      <button id="botonRejillaPieza" type="button" data-mostrar="rejillapieza" title="Rejilla sobre la pieza">▦ Pieza</button>
+      <button id="botonRejillaFina" type="button" data-mostrar="rejillafina" title="Rejilla más fina (÷10)">÷10</button>
+      <button id="botonRejillaGruesa" type="button" data-mostrar="rejillagruesa" title="Rejilla más gruesa (×10)">×10</button>
+      <button id="botonFlechaLeft" type="button" data-mostrar="flechaleft" title="Flecha de la vista Left">Flecha Left</button>
+      <button id="botonFlechaRight" type="button" data-mostrar="flecharight" title="Flecha de la vista Right">Flecha Right</button>
+
+      <button id="botonFondo1" type="button" data-mostrar="fondo1">Fondo1</button>
+      <button id="botonFondo2" type="button" data-mostrar="fondo2">Fondo2</button>
+      <button id="botonFondoTr" type="button" data-mostrar="fondotr" title="Fondo transparente (las capturas PNG salen sin fondo)">FondoTr</button>
+
+      <select id="tamano" data-mostrar="tamano" aria-label="Tamaño del visor" title="Tamaño del visor">
+        <option value="small">Pequeño</option>
+        <option value="medium">Mediano</option>
+        <option value="large">Grande</option>
+      </select>
+
+      <button id="botonCaptura" type="button" class="icono" data-mostrar="captura" aria-label="Guardar una captura PNG" title="Guardar una captura PNG">📷</button>
+      <button id="botonEnlace" type="button" class="icono" data-mostrar="enlace" aria-label="Copiar el enlace con la vista actual" title="Copiar el enlace con la vista actual">🔗</button>
+    </div>
+
+    <div id="visor" role="img" aria-label="Modelo 3D">
+      <div id="estado"></div>
+      <div id="infoRejilla" hidden></div>
+      <div id="toast" hidden></div>
+      <div id="superposicion" hidden></div>
+      <div id="infoMedida" hidden></div>
+      <div id="panelEnlace" hidden>
+        <input id="campoEnlace" type="text" readonly aria-label="Enlace con la vista actual">
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+    import { STLLoader } from "three/addons/loaders/STLLoader.js";
+    import { ThreeMFLoader } from "three/addons/loaders/3MFLoader.js";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+    import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+    import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+    import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+
+    const parametros = new URLSearchParams(window.location.search);
+
+    const contenedor = document.getElementById("visor");
+    const estado = document.getElementById("estado");
+    const botonArchivo = document.getElementById("botonArchivo");
+    const entradaArchivo = document.getElementById("archivo");
+    const botonAristas = document.getElementById("botonAristas");
+    const entradaGrosor = document.getElementById("grosorAristas");
+    const botonesColor = document.querySelectorAll("button[data-color]");
+    const botonCentrar = document.getElementById("botonCentrar");
+    const botonGirarX = document.getElementById("botonGirarX");
+    const botonGirarY = document.getElementById("botonGirarY");
+    const botonGirarZ = document.getElementById("botonGirarZ");
+    const botonOcultas = document.getElementById("botonOcultas");
+    const botonMedir = document.getElementById("botonMedir");
+    const entradaNombre = document.getElementById("nombreArchivo");
+    const superposicion = document.getElementById("superposicion");
+    const infoMedida = document.getElementById("infoMedida");
+    const entradaColorPieza = document.getElementById("colorPieza");
+    const entradaOpacidad = document.getElementById("opacidadPieza");
+    const botonCaptura = document.getElementById("botonCaptura");
+    const botonEnlace = document.getElementById("botonEnlace");
+    const toast = document.getElementById("toast");
+    const panelEnlace = document.getElementById("panelEnlace");
+    const campoEnlace = document.getElementById("campoEnlace");
+    const botonBloqueo = document.getElementById("botonBloqueo");
+    const botonesOrientacion = document.querySelectorAll("button[data-orientacion]");
+    const botonFondo1 = document.getElementById("botonFondo1");
+    const botonFondo2 = document.getElementById("botonFondo2");
+    const botonFondoTr = document.getElementById("botonFondoTr");
+    const selectorTamano = document.getElementById("tamano");
+    const botonRejillaSuelo = document.getElementById("botonRejillaSuelo");
+    const botonRejillaPieza = document.getElementById("botonRejillaPieza");
+    const botonRejillaFina = document.getElementById("botonRejillaFina");
+    const botonRejillaGruesa = document.getElementById("botonRejillaGruesa");
+    const botonFlechaLeft = document.getElementById("botonFlechaLeft");
+    const botonFlechaRight = document.getElementById("botonFlechaRight");
+    const infoRejilla = document.getElementById("infoRejilla");
+
+    /* ---------------------------------------------------------
+       AJUSTES (puedes cambiar estos valores)
+    --------------------------------------------------------- */
+    const MODELO_POR_DEFECTO = "";    // p. ej. "Cuchara.glb". Vacío = no carga nada al abrir
+    const ANGULO_ARISTAS = 20;        // grados: ángulo mínimo para marcar una arista
+    const FACTOR_GROSOR_OCULTAS = 0.6;  // grosor de las aristas ocultas respecto al de las visibles
+    const RAYA_OCULTAS = 0.06;          // longitud de la raya de las ocultas (fracción del tamaño de la pieza)
+    const HUECO_OCULTAS = 0.04;         // longitud del hueco entre rayas
+    const GROSOR_INICIAL = 2;         // píxeles
+    const GROSOR_MIN = 0.5;           // píxeles
+    const GROSOR_MAX = 5;             // píxeles
+    const VELOCIDAD_GIRO = 0.01;      // radianes por píxel arrastrado (con el bloqueo activo)
+    const MM_POR_UNIDAD = { mm: 1, cm: 10, m: 1000 };    // milímetros que mide cada unidad
+    const NIVELES_REJILLA = [1, 10, 100, 1000, 10000];   // pasos de rejilla en mm (÷10 / ×10)
+    const PASO_REJILLA_INICIAL = 10;                     // mm
+    const MAX_LINEAS_REJILLA = 1000;                     // líneas por dirección
+
+    // Colores (HEX) de las flechas y de la rejilla del suelo
+    const COLOR_FLECHAS = "#FFFFFF";
+    const COLOR_REJILLA_SUELO = "#FFFFFF";
+
+    // Modo Medir: color y tamaño de los vértices resaltados, y distancia máxima (en píxeles)
+    // entre el clic y un vértice para elegirlo
+    const COLOR_VERTICES_MEDIR = "#DD3333";
+    const TAM_VERTICES_MEDIR = 8;
+    const RADIO_SELECCION_VERTICE = 14;
+    const FACTOR_ZOOM_MEDIR = 0.8;   // al medir se aleja un poco la cámara para dejar sitio a las cotas
+    const COLOR_SOLIDO_STL = 0xe6e6e6;
+    const EXTENSIONES = ["glb", "gltf", "stl", "3mf"];
+
+    // Textos y selector de archivos derivados de la lista de extensiones
+    const FORMATOS = EXTENSIONES.map(e => "." + e).join(", ");
+    entradaArchivo.accept = EXTENSIONES.map(e => "." + e).join(",");
+    botonArchivo.title = "Subir archivo (" + FORMATOS + ")";
+
+    // Colores de las aristas (también se usan como fondo de los botones C, M, Y, K)
+    const COLORES_ARISTAS = {
+      c: "#00AEEF",   // cian
+      m: "#EC008C",   // magenta
+      y: "#FFF200",   // amarillo
+      k: "#1B1B1B"    // negro
+    };
+    const COLOR_ARISTAS_INICIAL = "k";
+
+    /* ---------------------------------------------------------
+       ESCENA, CÁMARA Y RENDER
+    --------------------------------------------------------- */
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    contenedor.appendChild(renderer.domElement);
+
+    const escena = new THREE.Scene();
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    escena.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    // Cámara ortográfica (sin perspectiva: permite la vista isométrica y las vistas técnicas)
+    const camara = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
+    escena.add(camara);
+
+    // Pivote: contiene la pieza, el suelo y las flechas. El bloqueo (🔒) gira el pivote, así
+    // que todo gira junto, igual que cuando se orbita la cámara con el bloqueo desactivado.
+    const pivote = new THREE.Group();
+    escena.add(pivote);
+
+    // Distancia de la cámara a la pieza y mitad de la altura visible con zoom 1
+    // (ambas se calculan según el tamaño de cada modelo al cargarlo)
+    let distanciaCamara = 5;
+    let mitadAlto = 2;
+
+    // Luz que acompaña a la cámara
+    escena.add(new THREE.HemisphereLight(0xffffff, 0x666666, 0.6));
+    const luzCamara = new THREE.DirectionalLight(0xffffff, 1.2);
+    luzCamara.position.set(1, 1, 2);
+    camara.add(luzCamara);
+
+    const controles = new OrbitControls(camara, renderer.domElement);
+    controles.enableDamping = true;
+
+    let hayCambios = true;
+    controles.addEventListener("change", () => { hayCambios = true; });
+
+    // Material de las aristas: LineMaterial permite grosor en píxeles
+    // (las líneas normales de WebGL siempre miden 1 px)
+    const limitarGrosor = valor => Math.min(GROSOR_MAX, Math.max(GROSOR_MIN, valor));
+    const grosorSolicitado = parseFloat(parametros.get("grosor"));
+
+    const materialAristas = new LineMaterial({
+      linewidth: Number.isFinite(grosorSolicitado)
+        ? limitarGrosor(grosorSolicitado)
+        : GROSOR_INICIAL
+    });
+
+    function actualizarProyeccion(aspecto) {
+      camara.left = -mitadAlto * aspecto;
+      camara.right = mitadAlto * aspecto;
+      camara.top = mitadAlto;
+      camara.bottom = -mitadAlto;
+      camara.updateProjectionMatrix();
+    }
+
+    function ajustarTamano() {
+      const ancho = contenedor.clientWidth;
+      const alto = contenedor.clientHeight;
+      if (!ancho || !alto) return;
+      renderer.setSize(ancho, alto, false);
+      materialAristas.resolution.set(ancho, alto);
+      sincronizarOcultas();
+      actualizarProyeccion(ancho / alto);
+      hayCambios = true;
+    }
+    new ResizeObserver(ajustarTamano).observe(contenedor);
+
+    function animar() {
+      requestAnimationFrame(animar);
+      const seMueve = controles.update();
+      if (seMueve || hayCambios) {
+        actualizarMatrizRejilla();
+        actualizarMedidas();
+        renderer.render(escena, camara);
+        hayCambios = false;
+      }
+    }
+
+    /* ---------------------------------------------------------
+       CÁMARA (vistas)
+    --------------------------------------------------------- */
+    // Dirección desde la que mira la cámara hacia el centro de la pieza.
+    // En la vista isométrica (cámara en +X, +Y, +Z) la cara que se ve a la izquierda de
+    // la pantalla mira hacia +Z y la de la derecha hacia +X.
+    const DIRECCIONES = {
+      iso: new THREE.Vector3(1, 1, 1),            // isométrica (vista inicial)
+      left: new THREE.Vector3(0, 0, 1),           // de frente a la cara izquierda (+Z)
+      right: new THREE.Vector3(1, 0, 0),          // de frente a la cara derecha (+X)
+      topleft: new THREE.Vector3(0, 1, 0.0001),   // desde arriba; la cara izquierda queda abajo
+      topright: new THREE.Vector3(0.0001, 1, 0)   // desde arriba; la cara derecha queda abajo
+    };
+
+    // Vista inicial (?orientacion=iso|left|right|topleft|topright)
+    const orientacionSolicitada = parametros.get("orientacion");
+    const orientacionInicial = Object.hasOwn(DIRECCIONES, orientacionSolicitada) ? orientacionSolicitada : "iso";
+
+    // Zoom inicial en % (?zoom=120 → la pieza se ve un 20 % más grande; 100 = encuadre automático)
+    const zoomSolicitado = parseFloat(parametros.get("zoom"));
+    const zoomInicial = Number.isFinite(zoomSolicitado)
+      ? Math.min(1000, Math.max(20, zoomSolicitado)) / 100
+      : 1;
+
+    let vistaActual = orientacionInicial;
+
+    // Coloca la cámara mirando al centro de la pieza desde una de las direcciones
+    function irAVista(nombre) {
+      vistaActual = nombre;
+      // La vista se orienta respecto al pivote: si el bloqueo ha girado la pieza (con su suelo
+      // y sus flechas), Left y Right siguen mirando a las mismas caras que las flechas
+      const direccion = DIRECCIONES[nombre].clone().applyQuaternion(pivote.quaternion);
+      controles.target.set(0, 0, 0);
+      camara.zoom = zoomInicial * (midiendo ? FACTOR_ZOOM_MEDIR : 1);
+      camara.position.copy(direccion).normalize().multiplyScalar(distanciaCamara);
+      camara.updateProjectionMatrix();
+      controles.update();
+      hayCambios = true;
+    }
+
+    botonesOrientacion.forEach(b => {
+      b.addEventListener("click", () => irAVista(b.dataset.orientacion));
+    });
+
+    /* ---------------------------------------------------------
+       BLOQUEO (la cámara queda fija y arrastrar gira la pieza)
+    --------------------------------------------------------- */
+    let bloqueado = parametros.get("bloqueo") === "1";
+    const lienzo = renderer.domElement;
+    let giroActivo = null;   // { id, x, eje } mientras se arrastra
+
+    function aplicarBloqueo() {
+      controles.enabled = !bloqueado;
+      contenedor.classList.toggle("bloqueado", bloqueado);
+      botonBloqueo.classList.toggle("activo", bloqueado);
+      botonBloqueo.setAttribute("aria-pressed", String(bloqueado));
+    }
+
+    botonBloqueo.addEventListener("click", () => {
+      bloqueado = !bloqueado;
+      aplicarBloqueo();
+    });
+
+    // Eje del mundo (X, Y o Z, con su signo) más alineado con la vertical de la pantalla
+    function ejeMasVertical() {
+      camara.updateMatrixWorld();
+      const arriba = new THREE.Vector3(0, 1, 0).transformDirection(camara.matrixWorld);
+
+      let mejor = null;
+      let mejorProducto = 0;
+      [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)]
+        .forEach(eje => {
+          const producto = arriba.dot(eje);
+          if (Math.abs(producto) > Math.abs(mejorProducto)) {
+            mejorProducto = producto;
+            mejor = eje;
+          }
+        });
+
+      return mejor.multiplyScalar(Math.sign(mejorProducto));
+    }
+
+    lienzo.addEventListener("pointerdown", e => {
+      if (!bloqueado || !modeloActual || giroActivo || e.button !== 0) return;
+      giroActivo = { id: e.pointerId, x: e.clientX, eje: ejeMasVertical() };
+      lienzo.setPointerCapture(e.pointerId);
+    });
+
+    lienzo.addEventListener("pointermove", e => {
+      if (!giroActivo || e.pointerId !== giroActivo.id) return;
+      if (!bloqueado || !modeloActual) { giroActivo = null; return; }
+
+      const angulo = (e.clientX - giroActivo.x) * VELOCIDAD_GIRO;
+      giroActivo.x = e.clientX;
+
+      // Giro alrededor del centro de la escena: gira la pieza con su suelo y sus flechas
+      pivote.rotateOnWorldAxis(giroActivo.eje, angulo);
+      hayCambios = true;
+    });
+
+    ["pointerup", "pointercancel"].forEach(tipo => {
+      lienzo.addEventListener(tipo, e => {
+        if (giroActivo && e.pointerId === giroActivo.id) giroActivo = null;
+      });
+    });
+
+    /* ---------------------------------------------------------
+       ARISTAS (visibilidad, grosor y color)
+    --------------------------------------------------------- */
+    const capasAristas = [];
+    const capasOcultas = [];
+    const materialesOcultas = [];
+    const materialesSolidos = new Set();
+
+    // Ángulo mínimo entre caras para marcar una arista (?angulo=1..179, en grados):
+    // con un valor menor se marcan más aristas (útil en piezas curvas)
+    const anguloSolicitado = parseFloat(parametros.get("angulo"));
+    const anguloAristas = Number.isFinite(anguloSolicitado)
+      ? Math.min(179, Math.max(1, anguloSolicitado))
+      : ANGULO_ARISTAS;
+
+    // Aristas ocultas (?ocultas=1 abre el visor con ellas activadas)
+    let verOcultas = parametros.get("ocultas") === "1";
+
+    // Las aristas ocultas copian el color y el grosor de las visibles (algo más finas)
+    function sincronizarOcultas() {
+      materialesOcultas.forEach(m => {
+        m.color.copy(materialAristas.color);
+        m.linewidth = Math.max(0.5, materialAristas.linewidth * FACTOR_GROSOR_OCULTAS);
+        m.resolution.copy(materialAristas.resolution);
+      });
+      hayCambios = true;
+    }
+
+    // Aristas: ?aristas=1 (por defecto) las muestra y ?aristas=0 las oculta al abrir el visor
+    let verAristas = parametros.get("aristas") !== "0";
+
+    function aplicarVista() {
+      capasAristas.forEach(o => { o.visible = verAristas; });
+      capasOcultas.forEach(o => { o.visible = verOcultas; });
+      botonAristas.classList.toggle("activo", verAristas);
+      botonAristas.setAttribute("aria-pressed", String(verAristas));
+      botonOcultas.classList.toggle("activo", verOcultas);
+      botonOcultas.setAttribute("aria-pressed", String(verOcultas));
+      hayCambios = true;
+    }
+
+    botonOcultas.addEventListener("click", () => {
+      verOcultas = !verOcultas;
+      aplicarVista();
+    });
+
+    botonAristas.addEventListener("click", () => {
+      verAristas = !verAristas;
+      aplicarVista();
+    });
+
+    // Grosor
+    entradaGrosor.min = GROSOR_MIN;
+    entradaGrosor.max = GROSOR_MAX;
+    entradaGrosor.step = 0.5;
+    entradaGrosor.value = materialAristas.linewidth;
+
+    // Las aristas cóncavas quedan tapadas por las caras vecinas, que están más cerca
+    // de la cámara. Para que se vean con todo su grosor, el sólido se empuja hacia
+    // atrás en proporción al grosor (en píxeles) de la línea.
+    function ajustarProfundidadSolidos() {
+      const factor = 1 + materialAristas.linewidth / 2;
+      materialesSolidos.forEach(m => { m.polygonOffsetFactor = factor; });
+    }
+
+    // Cambia el grosor mientras el usuario escribe (se ignoran valores vacíos o no válidos)
+    entradaGrosor.addEventListener("input", () => {
+      const valor = parseFloat(entradaGrosor.value);
+      if (!Number.isFinite(valor)) return;
+      materialAristas.linewidth = limitarGrosor(valor);
+      ajustarProfundidadSolidos();
+      sincronizarOcultas();
+      hayCambios = true;
+    });
+
+    // Al salir de la casilla se corrige el número mostrado si está fuera de rango o vacío
+    entradaGrosor.addEventListener("change", () => {
+      entradaGrosor.value = materialAristas.linewidth;
+    });
+
+    // Color (?color=c|m|y|k)
+    let colorActual = COLOR_ARISTAS_INICIAL;
+
+    function cambiarColorAristas(clave) {
+      colorActual = clave;
+      materialAristas.color.set(COLORES_ARISTAS[clave]);
+      sincronizarOcultas();
+      botonesColor.forEach(b => {
+        const activo = b.dataset.color === clave;
+        b.classList.toggle("activo", activo);
+        b.setAttribute("aria-pressed", String(activo));
+      });
+      hayCambios = true;
+    }
+
+    botonesColor.forEach(b => {
+      b.style.background = COLORES_ARISTAS[b.dataset.color];
+      b.addEventListener("click", () => cambiarColorAristas(b.dataset.color));
+    });
+
+    const colorSolicitado = (parametros.get("color") || "").toLowerCase();
+    cambiarColorAristas(
+      Object.hasOwn(COLORES_ARISTAS, colorSolicitado) ? colorSolicitado : COLOR_ARISTAS_INICIAL
+    );
+
+    /* ---------------------------------------------------------
+       REJILLAS Y FLECHAS
+    --------------------------------------------------------- */
+    // Estado inicial por URL: ?rejillasuelo=1  ?rejillapieza=1  ?flechaleft=1  ?flecharight=1
+    // ?paso=1|10|100|1000|10000 (mm)  ?unidad=mm|cm|m
+    const rejillas = {
+      suelo: parametros.get("rejillasuelo") === "1",
+      pieza: parametros.get("rejillapieza") === "1"
+    };
+    const flechas = {
+      left: parametros.get("flechaleft") === "1",
+      right: parametros.get("flecharight") === "1"
+    };
+
+    const pasoSolicitado = parseFloat(parametros.get("paso"));
+    let nivelRejilla = NIVELES_REJILLA.includes(pasoSolicitado)
+      ? NIVELES_REJILLA.indexOf(pasoSolicitado)
+      : NIVELES_REJILLA.indexOf(PASO_REJILLA_INICIAL);
+
+    // Unidad con la que el visor recibe el modelo: la de la URL o, si no hay, la del formato.
+    // STL: milímetros. GLB y GLTF: metros. 3MF: metros (el cargador convierte la unidad
+    // del archivo a metros, así que una pieza de 40 mm llega con medidas de 0,04).
+    function unidadParaFormato(extension) {
+      const pedida = (parametros.get("unidad") || "").toLowerCase();
+      if (Object.hasOwn(MM_POR_UNIDAD, pedida)) return MM_POR_UNIDAD[pedida];
+      return extension === "stl" ? MM_POR_UNIDAD.mm : MM_POR_UNIDAD.m;
+    }
+
+    /* --- Rejilla sobre la pieza ---------------------------------
+       Se dibuja modificando el material: las líneas siguen a la pieza (usan sus
+       coordenadas, con origen en su esquina mínima) y cada cara muestra solo las
+       líneas de sus dos ejes, sin pintar nunca una cara entera. */
+    const uRejilla = {
+      uActiva: { value: 0 },
+      uPaso: { value: 1 },
+      uOrigen: { value: new THREE.Vector3() },
+      uMatrizPieza: { value: new THREE.Matrix4() }
+    };
+
+    function aplicarRejillaPieza(material) {
+      material.onBeforeCompile = shader => {
+        Object.assign(shader.uniforms, uRejilla);
+
+        shader.vertexShader = shader.vertexShader
+          .replace("#include <common>", `#include <common>
+            uniform mat4 uMatrizPieza;
+            varying vec3 vPosRejilla;`)
+          .replace("#include <begin_vertex>", `#include <begin_vertex>
+            vPosRejilla = (uMatrizPieza * modelMatrix * vec4(transformed, 1.0)).xyz;`);
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace("#include <common>", `#include <common>
+            uniform float uActiva;
+            uniform float uPaso;
+            uniform vec3 uOrigen;
+            varying vec3 vPosRejilla;`)
+          .replace("#include <color_fragment>", `#include <color_fragment>
+            if (uActiva > 0.5) {
+              vec3 p = (vPosRejilla - uOrigen) / uPaso;
+              vec3 c = cross(dFdx(vPosRejilla), dFdy(vPosRejilla));
+              vec3 n = abs(c) / max(length(c), 1e-12);
+              vec3 d = abs(fract(p - 0.5) - 0.5) / max(fwidth(p), vec3(1e-5));
+              vec3 l = 1.0 - clamp(d, 0.0, 1.0);
+              float linea = (n.x > n.y && n.x > n.z) ? max(l.y, l.z)
+                          : (n.y > n.z)               ? max(l.x, l.z)
+                          :                             max(l.x, l.y);
+              float luz = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+              vec3 colorLinea = luz > 0.3 ? vec3(0.05) : vec3(1.0);
+              diffuseColor.rgb = mix(diffuseColor.rgb, colorLinea, linea * 0.7);
+            }`);
+      };
+      material.needsUpdate = true;
+    }
+
+    const ESCALA_UNO = new THREE.Vector3(1, 1, 1);
+
+    const posicionPieza = new THREE.Vector3();
+    const giroPieza = new THREE.Quaternion();
+    const escalaPieza = new THREE.Vector3();
+
+    // Solo se tienen en cuenta la posición y el giro de la pieza en el mundo (incluido el del
+    // pivote), no su escala: así la rejilla usa las mismas unidades que el suelo aunque el
+    // cargador haya escalado el modelo
+    function actualizarMatrizRejilla() {
+      if (!modeloActual || !rejillas.pieza) return;
+      modeloActual.updateWorldMatrix(true, false);
+      modeloActual.matrixWorld.decompose(posicionPieza, giroPieza, escalaPieza);
+      uRejilla.uMatrizPieza.value
+        .compose(posicionPieza, giroPieza, ESCALA_UNO)
+        .invert();
+    }
+
+    /* --- Suelo: rejilla y flechas -------------------------------- */
+    const grupoSuelo = new THREE.Group();
+    grupoSuelo.visible = false;
+    pivote.add(grupoSuelo);
+
+    const lineasSuelo = new THREE.LineSegments(
+      new THREE.BufferGeometry(),
+      new THREE.LineBasicMaterial({ color: COLOR_REJILLA_SUELO, transparent: true, opacity: 0.35 })
+    );
+    lineasSuelo.frustumCulled = false;
+    lineasSuelo.renderOrder = -1;   // antes que la pieza, para verse a través si es translúcida
+    grupoSuelo.add(lineasSuelo);
+
+    // Flecha plana, tumbada sobre el suelo, de longitud 1 y apuntando hacia +X
+    function crearGeometriaFlecha() {
+      const forma = new THREE.Shape();
+      forma.moveTo(0, -0.12);
+      forma.lineTo(0.6, -0.12);
+      forma.lineTo(0.6, -0.3);
+      forma.lineTo(1, 0);
+      forma.lineTo(0.6, 0.3);
+      forma.lineTo(0.6, 0.12);
+      forma.lineTo(0, 0.12);
+      forma.closePath();
+
+      const geometria = new THREE.ShapeGeometry(forma);
+      geometria.rotateX(-Math.PI / 2);
+      return geometria;
+    }
+
+    const geometriaFlecha = crearGeometriaFlecha();
+    const materialFlecha = new THREE.MeshBasicMaterial({ color: COLOR_FLECHAS, side: THREE.DoubleSide });
+    const flechaLeft = new THREE.Mesh(geometriaFlecha, materialFlecha);
+    const flechaRight = new THREE.Mesh(geometriaFlecha, materialFlecha);
+    flechaLeft.rotation.y = Math.PI / 2;   // apunta hacia -Z (la vista Left mira desde +Z)
+    flechaRight.rotation.y = Math.PI;      // apunta hacia -X (la vista Right mira desde +X)
+    grupoSuelo.add(flechaLeft, flechaRight);
+
+    // Coloca el suelo bajo la pieza (según su posición actual) y reconstruye la rejilla
+    function reconstruirSuelo(paso) {
+      const caja = cajaDeLaPieza();
+      const tam = caja.getSize(new THREE.Vector3());
+      const centro = caja.getCenter(new THREE.Vector3());
+      const mayor = Math.max(tam.x, tam.y, tam.z) || 1;
+      const sueloY = caja.min.y - mayor * 0.0005;
+
+      // Flechas: tumbadas en el suelo, a un lado de la pieza y apuntando hacia ella
+      const base = Math.max(tam.x, tam.z) || mayor;
+      const largo = base * 0.35;
+      const margen = largo * 0.3;
+      const yFlecha = sueloY + mayor * 0.001;
+
+      flechaLeft.scale.setScalar(largo);
+      flechaLeft.position.set(centro.x, yFlecha, caja.max.z + margen + largo);
+      flechaLeft.visible = flechas.left;
+
+      flechaRight.scale.setScalar(largo);
+      flechaRight.position.set(caja.max.x + margen + largo, yFlecha, centro.z);
+      flechaRight.visible = flechas.right;
+
+      // Rejilla: alineada con la esquina mínima de la pieza y con un margen alrededor
+      lineasSuelo.visible = rejillas.suelo;
+      if (!rejillas.suelo) return;
+
+      const relleno = Math.max(2, Math.ceil(base * 0.25 / paso));
+      let iMin = -relleno;
+      let iMax = Math.ceil(tam.x / paso) + relleno;
+      let jMin = -relleno;
+      let jMax = Math.ceil(tam.z / paso) + relleno;
+
+      // Límite de líneas (con pasos muy pequeños se recorta el exceso por los extremos)
+      const excesoX = (iMax - iMin) - MAX_LINEAS_REJILLA;
+      if (excesoX > 0) { iMin += Math.ceil(excesoX / 2); iMax -= Math.floor(excesoX / 2); }
+      const excesoZ = (jMax - jMin) - MAX_LINEAS_REJILLA;
+      if (excesoZ > 0) { jMin += Math.ceil(excesoZ / 2); jMax -= Math.floor(excesoZ / 2); }
+
+      const x0 = caja.min.x;
+      const z0 = caja.min.z;
+      const xMin = x0 + iMin * paso;
+      const xMax = x0 + iMax * paso;
+      const zMin = z0 + jMin * paso;
+      const zMax = z0 + jMax * paso;
+
+      const posiciones = [];
+      for (let i = iMin; i <= iMax; i++) {
+        const x = x0 + i * paso;
+        posiciones.push(x, sueloY, zMin, x, sueloY, zMax);
+      }
+      for (let j = jMin; j <= jMax; j++) {
+        const z = z0 + j * paso;
+        posiciones.push(xMin, sueloY, z, xMax, sueloY, z);
+      }
+
+      lineasSuelo.geometry.dispose();
+      const geometria = new THREE.BufferGeometry();
+      geometria.setAttribute("position", new THREE.Float32BufferAttribute(posiciones, 3));
+      lineasSuelo.geometry = geometria;
+    }
+
+    function marcarBoton(boton, activo) {
+      boton.classList.toggle("activo", activo);
+      boton.setAttribute("aria-pressed", String(activo));
+    }
+
+    // Aplica el estado actual: botones, indicador, rejilla de la pieza, rejilla del suelo y flechas
+    function aplicarSuelo() {
+      marcarBoton(botonRejillaSuelo, rejillas.suelo);
+      marcarBoton(botonRejillaPieza, rejillas.pieza);
+      marcarBoton(botonFlechaLeft, flechas.left);
+      marcarBoton(botonFlechaRight, flechas.right);
+      botonRejillaFina.disabled = nivelRejilla === 0;
+      botonRejillaGruesa.disabled = nivelRejilla === NIVELES_REJILLA.length - 1;
+
+      const pasoMm = NIVELES_REJILLA[nivelRejilla];
+      const paso = pasoMm / mmPorUnidad;   // en unidades del modelo
+
+      uRejilla.uPaso.value = paso;
+      uRejilla.uActiva.value = rejillas.pieza ? 1 : 0;
+
+      infoRejilla.textContent = "Rejilla: " + pasoMm + " mm";
+      infoRejilla.hidden = !modeloActual || !(rejillas.suelo || rejillas.pieza);
+
+      grupoSuelo.visible = Boolean(modeloActual);
+      if (modeloActual) reconstruirSuelo(paso);
+
+      hayCambios = true;
+    }
+
+    botonRejillaSuelo.addEventListener("click", () => {
+      rejillas.suelo = !rejillas.suelo;
+      aplicarSuelo();
+    });
+
+    botonRejillaPieza.addEventListener("click", () => {
+      rejillas.pieza = !rejillas.pieza;
+      aplicarSuelo();
+    });
+
+    botonRejillaFina.addEventListener("click", () => {
+      if (nivelRejilla > 0) { nivelRejilla--; aplicarSuelo(); }
+    });
+
+    botonRejillaGruesa.addEventListener("click", () => {
+      if (nivelRejilla < NIVELES_REJILLA.length - 1) { nivelRejilla++; aplicarSuelo(); }
+    });
+
+    botonFlechaLeft.addEventListener("click", () => {
+      flechas.left = !flechas.left;
+      aplicarSuelo();
+    });
+
+    botonFlechaRight.addEventListener("click", () => {
+      flechas.right = !flechas.right;
+      aplicarSuelo();
+    });
+
+    /* ---------------------------------------------------------
+       ENLACE Y CAPTURA
+    --------------------------------------------------------- */
+    let temporizadorToast = null;
+
+    function mostrarToast(texto) {
+      toast.textContent = texto;
+      toast.hidden = false;
+      clearTimeout(temporizadorToast);
+      temporizadorToast = setTimeout(() => { toast.hidden = true; }, 2500);
+    }
+
+    // Redondea a 2 decimales (y evita el "-0")
+    function redondear(valor) {
+      return Math.round(valor * 100) / 100 + 0;
+    }
+
+    // Dirección con el estado actual del visor. Los botones y valores que están
+    // "apagados" no se incluyen. La vista de cámara es la última elegida con los
+    // botones (o la inicial), no un ángulo libre.
+    function construirEnlace() {
+      const q = new URLSearchParams();
+
+      if (nombreModelo) q.set("modelo", nombreModelo);
+      q.set("fondo", fondoActual);
+      q.set("tamano", selectorTamano.value);
+      q.set("orientacion", vistaActual);
+
+      // Aristas
+      q.set("color", colorActual);
+      q.set("grosor", String(materialAristas.linewidth));
+      q.set("angulo", String(anguloAristas));
+      q.set("aristas", verAristas ? "1" : "0");
+      if (verOcultas) q.set("ocultas", "1");
+
+      // Rejillas y flechas
+      if (rejillas.suelo) q.set("rejillasuelo", "1");
+      if (rejillas.pieza) q.set("rejillapieza", "1");
+      if (rejillas.suelo || rejillas.pieza) q.set("paso", String(NIVELES_REJILLA[nivelRejilla]));
+      const unidad = parametros.get("unidad");
+      if (unidad) q.set("unidad", unidad);
+      if (coloresFondo.fondo1) q.set("colorfondo1", coloresFondo.fondo1.slice(1));
+      if (coloresFondo.fondo2) q.set("colorfondo2", coloresFondo.fondo2.slice(1));
+      if (flechas.left) q.set("flechaleft", "1");
+      if (flechas.right) q.set("flecharight", "1");
+
+      // Giro actual de la pieza: se descompone en X, Y y Z (aplicados en ese orden)
+      if (modeloActual) {
+        const giro = new THREE.Euler().setFromQuaternion(modeloActual.quaternion, "ZYX");
+        [["rotx", giro.x], ["roty", giro.y], ["rotz", giro.z]].forEach(([nombre, radianes]) => {
+          const grados = redondear(THREE.MathUtils.radToDeg(radianes));
+          if (grados !== 0) q.set(nombre, String(grados));
+        });
+      }
+
+      // Aspecto de la pieza
+      if (colorPieza) q.set("colorpieza", colorPieza.slice(1));
+      if (opacidadPieza !== opacidadOriginal) q.set("opacidad", String(redondear(opacidadPieza)));
+
+      const zoomActual = Math.round(camara.zoom * 100);
+      if (zoomActual !== 100) q.set("zoom", String(zoomActual));
+      if (bloqueado) q.set("bloqueo", "1");
+
+      return window.location.href.split(/[?#]/)[0] + "?" + q.toString();
+    }
+
+    // Si el navegador o el iframe no permiten copiar, se muestra el enlace para copiarlo a mano
+    function mostrarPanelEnlace(enlace) {
+      campoEnlace.value = enlace;
+      panelEnlace.hidden = false;
+      campoEnlace.focus();
+      campoEnlace.select();
+      mostrarToast("Copia el enlace con Ctrl+C");
+    }
+
+    campoEnlace.addEventListener("blur", () => { panelEnlace.hidden = true; });
+
+    botonEnlace.addEventListener("click", async () => {
+      const enlace = construirEnlace();
+      try {
+        await navigator.clipboard.writeText(enlace);
+        mostrarToast("Enlace copiado");
+      } catch (error) {
+        mostrarPanelEnlace(enlace);
+      }
+    });
+
+    // Captura PNG de lo que se ve (con el color de fondo elegido; transparente con FondoTr)
+    botonCaptura.addEventListener("click", () => {
+      actualizarMatrizRejilla();
+      renderer.render(escena, camara);   // el lienzo debe tener el último fotograma
+
+      const origen = renderer.domElement;
+      const lienzoFinal = document.createElement("canvas");
+      lienzoFinal.width = origen.width;
+      lienzoFinal.height = origen.height;
+
+      const contexto = lienzoFinal.getContext("2d");
+      if (fondoActual !== "fondotr") {
+        contexto.fillStyle = getComputedStyle(contenedor).backgroundColor;
+        contexto.fillRect(0, 0, lienzoFinal.width, lienzoFinal.height);
+      }
+      contexto.drawImage(origen, 0, 0);
+      if (midiendo) dibujarMedidasEnLienzo(contexto, lienzoFinal.width / contenedor.clientWidth);
+
+      lienzoFinal.toBlob(blob => {
+        if (!blob) {
+          mostrarToast("No se pudo crear la captura");
+          return;
+        }
+
+        const nombre = nombreModelo.replace(/\.[^.]+$/, "") || "visor";
+        const enlace = document.createElement("a");
+        enlace.href = URL.createObjectURL(blob);
+        enlace.download = "captura-" + nombre + ".png";
+        document.body.appendChild(enlace);
+        enlace.click();
+        enlace.remove();
+        setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
+
+        mostrarToast("Captura generada");
+      }, "image/png");
+    });
+
+    /* ---------------------------------------------------------
+       COLOR Y OPACIDAD DE LA PIEZA
+    --------------------------------------------------------- */
+    // URL: ?colorpieza=RRGGBB (HEX, sin #)  ?opacidad=0..100 (%)
+    const originalesMateriales = new Map();   // aspecto original de cada material del modelo
+    let colorOriginalHex = "";                // color del modelo tal como se cargó
+    let colorPieza = null;                    // HEX elegido (null = color original)
+    let opacidadOriginal = 100;               // opacidad del modelo tal como se cargó (%)
+    let opacidadPieza = 100;                  // opacidad actual (%)
+
+    // Acepta "abc", "#abc", "aabbcc" o "#aabbcc" y devuelve "#AABBCC" (o null si no es válido)
+    function normalizarHex(texto) {
+      let t = String(texto || "").trim().replace(/^#/, "");
+      if (/^[0-9a-fA-F]{3}$/.test(t)) t = t.split("").map(c => c + c).join("");
+      return /^[0-9a-fA-F]{6}$/.test(t) ? "#" + t.toUpperCase() : null;
+    }
+
+    // Colorea la casilla con el color indicado, con texto negro o blanco para que se lea
+    function pintarCasillaColor(hex) {
+      if (!hex) {
+        entradaColorPieza.style.backgroundColor = "";
+        entradaColorPieza.style.color = "";
+        return;
+      }
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      const luz = 0.299 * r + 0.587 * g + 0.114 * b;
+      entradaColorPieza.style.backgroundColor = hex;
+      entradaColorPieza.style.color = luz > 150 ? "#000" : "#fff";
+    }
+
+    function mostrarColorEnCasilla(hex) {
+      entradaColorPieza.value = hex || "";
+      pintarCasillaColor(hex);
+    }
+
+    // Color del modelo: el de la malla con más vértices (si usa colores por vértice,
+    // se promedian). Si el modelo tiene varios colores se muestra solo uno.
+    function mallaDominante(mallas) {
+      let mayor = null;
+      mallas.forEach(m => {
+        if (!mayor || m.geometry.attributes.position.count > mayor.geometry.attributes.position.count) {
+          mayor = m;
+        }
+      });
+      return mayor;
+    }
+
+    function colorRepresentativo(mallas) {
+      const mayor = mallaDominante(mallas);
+      if (!mayor) return "#FFFFFF";
+
+      const material = Array.isArray(mayor.material) ? mayor.material[0] : mayor.material;
+      const color = material.color ? material.color.clone() : new THREE.Color(1, 1, 1);
+
+      const atributo = mayor.geometry.attributes.color;
+      if (material.vertexColors && atributo) {
+        const salto = Math.max(1, Math.floor(atributo.count / 2000));
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let i = 0; i < atributo.count; i += salto) {
+          r += atributo.getX(i);
+          g += atributo.getY(i);
+          b += atributo.getZ(i);
+          n++;
+        }
+        color.r *= r / n;
+        color.g *= g / n;
+        color.b *= b / n;
+      }
+
+      return "#" + color.getHexString().toUpperCase();
+    }
+
+    // Cambia el color de todos los materiales de la pieza (hex = null: vuelve al original)
+    function aplicarColorPieza(hex) {
+      colorPieza = hex;
+
+      materialesSolidos.forEach(m => {
+        const original = originalesMateriales.get(m);
+        let mapa;
+        let porVertice;
+
+        if (hex) {
+          m.color.set(hex);
+          mapa = null;           // un color uniforme sustituye a la textura y a los colores por vértice
+          porVertice = false;
+        } else if (original) {
+          m.color.copy(original.color);
+          mapa = original.map;
+          porVertice = original.vertexColors;
+        } else {
+          return;
+        }
+
+        const cambia = m.map !== mapa || m.vertexColors !== porVertice;
+        m.map = mapa;
+        m.vertexColors = porVertice;
+        if (cambia) m.needsUpdate = true;
+      });
+
+      hayCambios = true;
+    }
+
+    // Opacidad del modelo en %: la del material de la malla con más vértices.
+    // (Si la transparencia está en una textura o en una propiedad de vidrio, no se puede leer
+    // como un único número y se mostrará 100.)
+    function opacidadRepresentativa(mallas) {
+      const mayor = mallaDominante(mallas);
+      if (!mayor) return 100;
+
+      const material = Array.isArray(mayor.material) ? mayor.material[0] : mayor.material;
+      if (!material.transparent) return 100;
+      return Math.round(Math.min(1, Math.max(0, material.opacity)) * 100);
+    }
+
+    // Si algún material es transparente se dibuja primero el sólido y después las aristas,
+    // así las aristas de detrás siguen apareciendo como ocultas (discontinuas)
+    function actualizarOrdenTransparencia() {
+      let hayTransparentes = false;
+      materialesSolidos.forEach(m => { if (m.transparent) hayTransparentes = true; });
+
+      materialAristas.transparent = hayTransparentes;
+      materialesOcultas.forEach(m => { m.transparent = hayTransparentes; });
+      capasAristas.forEach(o => { o.renderOrder = hayTransparentes ? 1 : 0; });
+      capasOcultas.forEach(o => { o.renderOrder = hayTransparentes ? 2 : 1; });
+      materialPuntosMedir.transparent = hayTransparentes;
+      capasPuntosMedir.forEach(o => { o.renderOrder = hayTransparentes ? 3 : 1; });
+    }
+
+    // Cambia la opacidad de la pieza en %. Si coincide con la original, los materiales
+    // vuelven a quedar exactamente como venían en el archivo.
+    function aplicarOpacidad(porcentaje) {
+      opacidadPieza = porcentaje;
+      const esLaOriginal = Math.round(porcentaje) === opacidadOriginal;
+
+      materialesSolidos.forEach(m => {
+        const original = originalesMateriales.get(m);
+        let transparente;
+        let opacidad;
+
+        if (esLaOriginal && original) {
+          transparente = original.transparent;
+          opacidad = original.opacity;
+        } else {
+          transparente = porcentaje < 100;
+          opacidad = porcentaje / 100;
+        }
+
+        if (m.transparent !== transparente) m.needsUpdate = true;
+        m.transparent = transparente;
+        m.opacity = opacidad;
+      });
+
+      actualizarOrdenTransparencia();
+      hayCambios = true;
+    }
+
+    // Al cambiar de modelo se descarta lo elegido para el anterior
+    function reiniciarEstiloPieza() {
+      originalesMateriales.clear();
+      colorOriginalHex = "";
+      colorPieza = null;
+      opacidadOriginal = 100;
+      opacidadPieza = 100;
+      materialAristas.transparent = false;
+      mostrarColorEnCasilla("");
+      entradaOpacidad.value = 100;
+    }
+
+    // Al cargar un modelo: las casillas muestran su color y su opacidad, y se aplican los de la URL
+    function iniciarEstiloPieza() {
+      mostrarColorEnCasilla(colorOriginalHex);
+
+      opacidadPieza = opacidadOriginal;
+      entradaOpacidad.value = opacidadOriginal;
+      actualizarOrdenTransparencia();
+
+      const hexUrl = normalizarHex(parametros.get("colorpieza"));
+      if (hexUrl) {
+        aplicarColorPieza(hexUrl);
+        mostrarColorEnCasilla(hexUrl);
+      }
+
+      const opacidadUrl = parseFloat(parametros.get("opacidad"));
+      if (Number.isFinite(opacidadUrl)) {
+        aplicarOpacidad(Math.min(100, Math.max(0, opacidadUrl)));
+        entradaOpacidad.value = opacidadPieza;
+      }
+    }
+
+    // Casilla de color: se aplica mientras se escribe un HEX válido (#RGB o #RRGGBB)
+    entradaColorPieza.addEventListener("input", () => {
+      const hex = normalizarHex(entradaColorPieza.value);
+      if (!hex || !modeloActual) return;
+      aplicarColorPieza(hex);
+      pintarCasillaColor(hex);
+    });
+
+    // Al salir de la casilla: vacía = color original; no válida = se recupera el valor anterior
+    entradaColorPieza.addEventListener("change", () => {
+      if (!modeloActual) { mostrarColorEnCasilla(""); return; }
+
+      if (entradaColorPieza.value.trim() === "") {
+        aplicarColorPieza(null);
+        mostrarColorEnCasilla(colorOriginalHex);
+      } else {
+        mostrarColorEnCasilla(colorPieza || colorOriginalHex);
+      }
+    });
+
+    // Casilla de opacidad: se aplica mientras se escribe (se ignoran valores no válidos)
+    entradaOpacidad.addEventListener("input", () => {
+      const valor = parseFloat(entradaOpacidad.value);
+      if (!Number.isFinite(valor) || !modeloActual) return;
+      aplicarOpacidad(Math.min(100, Math.max(0, valor)));
+    });
+
+    entradaOpacidad.addEventListener("change", () => {
+      entradaOpacidad.value = opacidadPieza;
+    });
+
+    /* ---------------------------------------------------------
+       MEDIR
+    --------------------------------------------------------- */
+    // Botón 📏. Al activarlo:
+    //  - se dibujan las cotas con las dimensiones máximas de la pieza en X, Y y Z;
+    //  - se resaltan los vértices visibles y se puede medir la distancia entre dos de ellos
+    //    pulsando sobre ellos (solo se pueden elegir vértices).
+    // Las medidas salen en milímetros según la unidad del modelo (ver ?unidad=).
+    let midiendo = false;
+    let seleccion = [];   // vértices elegidos, en coordenadas de la pieza (así la siguen al girarla)
+    const capasPuntosMedir = [];
+    const materialPuntosMedir = new THREE.PointsMaterial({
+      color: COLOR_VERTICES_MEDIR,
+      size: TAM_VERTICES_MEDIR,
+      sizeAttenuation: false
+    });
+
+    const COLOR_COTAS = "#111111";
+    const COLOR_COTAS_AUX = "#444444";
+
+    function formatoMm(valorEnUnidades) {
+      const mm = valorEnUnidades * mmPorUnidad;
+      return mm.toLocaleString("es-ES", { maximumFractionDigits: Math.abs(mm) < 10 ? 2 : 1 }) + " mm";
+    }
+
+    // Vértices distintos de una geometría (los repetidos, como los de un STL, se unen)
+    function posicionesUnicas(geometria) {
+      const posicion = geometria.attributes.position;
+      if (!geometria.boundingBox) geometria.computeBoundingBox();
+      const tamano = geometria.boundingBox.getSize(new THREE.Vector3()).length() || 1;
+      const paso = tamano * 1e-5;
+
+      const vistos = new Set();
+      const salida = [];
+      for (let i = 0; i < posicion.count; i++) {
+        const x = posicion.getX(i);
+        const y = posicion.getY(i);
+        const z = posicion.getZ(i);
+        const clave = Math.round(x / paso) + "_" + Math.round(y / paso) + "_" + Math.round(z / paso);
+        if (!vistos.has(clave)) {
+          vistos.add(clave);
+          salida.push(x, y, z);
+        }
+      }
+      return salida;
+    }
+
+    // Crea (una sola vez por modelo) los puntos que resaltan los vértices de cada malla
+    function crearPuntosMedir() {
+      const mallas = [];
+      modeloActual.traverse(o => {
+        if (o.isMesh && !o.isLineSegments2 && o.geometry && o.geometry.attributes.position) mallas.push(o);
+      });
+
+      mallas.forEach(malla => {
+        const geometria = new THREE.BufferGeometry();
+        geometria.setAttribute("position", new THREE.Float32BufferAttribute(posicionesUnicas(malla.geometry), 3));
+
+        const puntos = new THREE.Points(geometria, materialPuntosMedir);
+        puntos.frustumCulled = false;
+        puntos.renderOrder = 1;
+        malla.add(puntos);
+        capasPuntosMedir.push(puntos);
+      });
+
+      actualizarOrdenTransparencia();
+    }
+
+    // Calcula lo que hay que dibujar (en píxeles del visor): cotas, vértices elegidos y distancia
+    function calcularMedidas() {
+      const prim = { lineas: [], circulos: [], textos: [], info: "" };
+      const ancho = contenedor.clientWidth;
+      const alto = contenedor.clientHeight;
+      if (!midiendo || !modeloActual || !ancho || !alto) return prim;
+
+      pivote.updateMatrixWorld(true);
+      camara.updateMatrixWorld();
+      camara.matrixWorldInverse.copy(camara.matrixWorld).invert();
+
+      const aPantalla = v => {
+        const p = v.clone().project(camara);
+        return { x: (p.x * 0.5 + 0.5) * ancho, y: (-p.y * 0.5 + 0.5) * alto };
+      };
+      const desdePivote = v => aPantalla(v.clone().applyMatrix4(pivote.matrixWorld));
+      const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+      // --- Cotas con las dimensiones máximas (en el espacio del pivote, que gira con la pieza)
+      const caja = cajaDeLaPieza();
+      const min = caja.min;
+      const max = caja.max;
+      const tam = caja.getSize(new THREE.Vector3());
+      const separacion = Math.max(tam.x, tam.y, tam.z) * 0.08;
+      const centro = desdePivote(caja.getCenter(new THREE.Vector3()));
+
+      // Las cotas se colocan en la esquina inferior más cercana a la cámara
+      const camaraEnPivote = pivote.worldToLocal(camara.position.clone());
+      const sx = camaraEnPivote.x >= 0 ? 1 : -1;
+      const sz = camaraEnPivote.z >= 0 ? 1 : -1;
+      const xc = sx > 0 ? max.x + separacion : min.x - separacion;
+      const zc = sz > 0 ? max.z + separacion : min.z - separacion;
+
+      const cotas = [
+        { nombre: "X", valor: tam.x, a: V(min.x, min.y, zc), b: V(max.x, min.y, zc), aux: V(0, 0, sz * separacion) },
+        { nombre: "Y", valor: tam.y, a: V(xc, min.y, zc), b: V(xc, max.y, zc), aux: V(sx * separacion, 0, sz * separacion) },
+        { nombre: "Z", valor: tam.z, a: V(xc, min.y, min.z), b: V(xc, min.y, max.z), aux: V(sx * separacion, 0, 0) }
+      ];
+
+      cotas.forEach(cota => {
+        const pa = desdePivote(cota.a);
+        const pb = desdePivote(cota.b);
+        const dx = pb.x - pa.x;
+        const dy = pb.y - pa.y;
+        const largo = Math.hypot(dx, dy);
+        if (!(largo > 24)) return;   // en esta vista la dimensión apenas se ve: sin cota
+
+        const nx = -dy / largo;      // perpendicular a la cota, en pantalla
+        const ny = dx / largo;
+
+        // Líneas auxiliares desde la pieza hasta la cota
+        [cota.a, cota.b].forEach(extremo => {
+          const desde = desdePivote(extremo.clone().sub(cota.aux));
+          const hasta = desdePivote(extremo);
+          prim.lineas.push({ x1: desde.x, y1: desde.y, x2: hasta.x, y2: hasta.y, color: COLOR_COTAS_AUX, ancho: 1 });
+        });
+
+        // Línea de cota con una marca en cada extremo
+        prim.lineas.push({ x1: pa.x, y1: pa.y, x2: pb.x, y2: pb.y, color: COLOR_COTAS, ancho: 1.5 });
+        [pa, pb].forEach(p => {
+          prim.lineas.push({ x1: p.x - nx * 5, y1: p.y - ny * 5, x2: p.x + nx * 5, y2: p.y + ny * 5, color: COLOR_COTAS, ancho: 1.5 });
+        });
+
+        // Texto: a un lado de la cota, en el lado que se aleja de la pieza
+        const mx = (pa.x + pb.x) / 2;
+        const my = (pa.y + pb.y) / 2;
+        const lado = (mx - centro.x) * nx + (my - centro.y) * ny >= 0 ? 1 : -1;
+        prim.textos.push({ x: mx + nx * lado * 14, y: my + ny * lado * 14, texto: cota.nombre + " " + formatoMm(cota.valor) });
+      });
+
+      // --- Vértices elegidos y distancia entre ellos
+      if (seleccion.length === 0) {
+        prim.info = "Pulsa un vértice rojo";
+      } else if (seleccion.length === 1) {
+        prim.info = "Pulsa el segundo vértice";
+      }
+
+      if (seleccion.length) {
+        modeloActual.updateMatrixWorld(true);
+        const enMundo = seleccion.map(p => modeloActual.localToWorld(p.clone()));
+        const enPantalla = enMundo.map(aPantalla);
+
+        if (enMundo.length === 2) {
+          const [p, q] = enPantalla;
+          prim.lineas.push({ x1: p.x, y1: p.y, x2: q.x, y2: q.y, color: COLOR_VERTICES_MEDIR, ancho: 2 });
+
+          const largo = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+          const nx = -(q.y - p.y) / largo;
+          const ny = (q.x - p.x) / largo;
+          prim.textos.push({
+            x: (p.x + q.x) / 2 + nx * 14,
+            y: (p.y + q.y) / 2 + ny * 14,
+            texto: formatoMm(enMundo[0].distanceTo(enMundo[1]))
+          });
+
+          // Componentes sobre los ejes del pivote (los mismos de las cotas)
+          const a = pivote.worldToLocal(enMundo[0].clone());
+          const b = pivote.worldToLocal(enMundo[1].clone());
+          prim.info = "Distancia " + formatoMm(a.distanceTo(b)) +
+            "  ·  ΔX " + formatoMm(Math.abs(a.x - b.x)) +
+            "  ·  ΔY " + formatoMm(Math.abs(a.y - b.y)) +
+            "  ·  ΔZ " + formatoMm(Math.abs(a.z - b.z));
+        }
+
+        enPantalla.forEach(p => prim.circulos.push({ x: p.x, y: p.y, r: 6, color: COLOR_VERTICES_MEDIR }));
+      }
+
+      return prim;
+    }
+
+    const redondeo = v => (Number.isFinite(v) ? Math.round(v * 10) / 10 : 0);
+
+    // Dibuja las medidas sobre el visor (capa SVG)
+    function actualizarMedidas() {
+      if (!midiendo) return;
+
+      const prim = calcularMedidas();
+      const lineas = prim.lineas.map(l =>
+        '<line x1="' + redondeo(l.x1) + '" y1="' + redondeo(l.y1) + '" x2="' + redondeo(l.x2) + '" y2="' + redondeo(l.y2) +
+        '" stroke="' + l.color + '" stroke-width="' + l.ancho + '" stroke-linecap="round"/>').join("");
+      const circulos = prim.circulos.map(c =>
+        '<circle cx="' + redondeo(c.x) + '" cy="' + redondeo(c.y) + '" r="' + c.r +
+        '" fill="' + c.color + '" stroke="#fff" stroke-width="2"/>').join("");
+      const textos = prim.textos.map(t =>
+        '<text x="' + redondeo(t.x) + '" y="' + redondeo(t.y) + '">' + t.texto + '</text>').join("");
+
+      superposicion.innerHTML =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="' + contenedor.clientWidth +
+        '" height="' + contenedor.clientHeight + '">' + lineas + circulos + textos + '</svg>';
+
+      if (infoMedida.textContent !== prim.info) infoMedida.textContent = prim.info;
+    }
+
+    // Las mismas medidas, dibujadas en una captura PNG
+    function dibujarMedidasEnLienzo(contexto, escala) {
+      const prim = calcularMedidas();
+
+      contexto.save();
+      contexto.scale(escala, escala);
+      contexto.lineCap = "round";
+
+      prim.lineas.forEach(l => {
+        contexto.strokeStyle = l.color;
+        contexto.lineWidth = l.ancho;
+        contexto.beginPath();
+        contexto.moveTo(l.x1, l.y1);
+        contexto.lineTo(l.x2, l.y2);
+        contexto.stroke();
+      });
+
+      prim.circulos.forEach(c => {
+        contexto.beginPath();
+        contexto.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+        contexto.fillStyle = c.color;
+        contexto.fill();
+        contexto.lineWidth = 2;
+        contexto.strokeStyle = "#fff";
+        contexto.stroke();
+      });
+
+      contexto.font = "600 13px system-ui, sans-serif";
+      contexto.textAlign = "center";
+      contexto.textBaseline = "middle";
+      contexto.lineJoin = "round";
+      contexto.lineWidth = 3;
+      prim.textos.forEach(t => {
+        contexto.strokeStyle = "#fff";
+        contexto.strokeText(t.texto, t.x, t.y);
+        contexto.fillStyle = "#111";
+        contexto.fillText(t.texto, t.x, t.y);
+      });
+
+      contexto.restore();
+    }
+
+    // Elige el vértice visible más cercano al clic (a menos de RADIO_SELECCION_VERTICE píxeles)
+    function elegirVertice(clienteX, clienteY) {
+      if (!modeloActual || !capasPuntosMedir.length) return;
+
+      const rect = lienzo.getBoundingClientRect();
+      const ancho = rect.width;
+      const alto = rect.height;
+      const px = clienteX - rect.left;
+      const py = clienteY - rect.top;
+
+      modeloActual.updateMatrixWorld(true);
+      camara.updateMatrixWorld();
+      camara.matrixWorldInverse.copy(camara.matrixWorld).invert();
+
+      // Vértices cercanos al clic, del más cercano al más lejano
+      const candidatos = [];
+      const mundo = new THREE.Vector3();
+      const ndc = new THREE.Vector3();
+      capasPuntosMedir.forEach(puntos => {
+        const posicion = puntos.geometry.attributes.position;
+        for (let i = 0; i < posicion.count; i++) {
+          mundo.fromBufferAttribute(posicion, i).applyMatrix4(puntos.matrixWorld);
+          ndc.copy(mundo).project(camara);
+          const sx = (ndc.x * 0.5 + 0.5) * ancho;
+          const sy = (-ndc.y * 0.5 + 0.5) * alto;
+          const distancia = Math.hypot(sx - px, sy - py);
+          if (distancia <= RADIO_SELECCION_VERTICE) candidatos.push({ distancia, mundo: mundo.clone(), sx, sy });
+        }
+      });
+      candidatos.sort((a, b) => a.distancia - b.distancia);
+
+      // Solo se pueden elegir vértices visibles: si hay una cara delante, se descarta
+      const mallas = [];
+      modeloActual.traverse(o => { if (o.isMesh && !o.isLineSegments2) mallas.push(o); });
+      const tolerancia = (cajaDeLaPieza().getSize(new THREE.Vector3()).length() || 1) * 0.001;
+      const rayo = new THREE.Raycaster();
+
+      let elegido = null;
+      for (const c of candidatos) {
+        rayo.setFromCamera(new THREE.Vector2(c.sx / ancho * 2 - 1, -(c.sy / alto) * 2 + 1), camara);
+        const aciertos = rayo.intersectObjects(mallas, false);
+        const distanciaVertice = c.mundo.clone().sub(rayo.ray.origin).dot(rayo.ray.direction);
+        if (!aciertos.length || aciertos[0].distance >= distanciaVertice - tolerancia) {
+          elegido = c;
+          break;
+        }
+      }
+      if (!elegido) return;
+
+      if (seleccion.length >= 2) seleccion = [];   // el tercer clic empieza una medida nueva
+      seleccion.push(modeloActual.worldToLocal(elegido.mundo.clone()));
+      hayCambios = true;
+    }
+
+    function aplicarMedir() {
+      contenedor.classList.toggle("midiendo", midiendo);
+      botonMedir.classList.toggle("activo", midiendo);
+      botonMedir.setAttribute("aria-pressed", String(midiendo));
+      superposicion.hidden = !midiendo;
+      infoMedida.hidden = !midiendo;
+
+      if (midiendo && modeloActual && capasPuntosMedir.length === 0) crearPuntosMedir();
+      capasPuntosMedir.forEach(o => { o.visible = midiendo; });
+
+      if (!midiendo) {
+        seleccion = [];
+        superposicion.innerHTML = "";
+        infoMedida.textContent = "";
+      }
+      hayCambios = true;
+    }
+
+    botonMedir.addEventListener("click", () => {
+      if (!modeloActual && !midiendo) return;
+      midiendo = !midiendo;
+
+      // Se aleja un poco la cámara al activar (y se recupera al salir)
+      const factor = midiendo ? FACTOR_ZOOM_MEDIR : 1 / FACTOR_ZOOM_MEDIR;
+      camara.zoom = Math.min(controles.maxZoom, Math.max(controles.minZoom, camara.zoom * factor));
+      camara.updateProjectionMatrix();
+      controles.update();
+
+      aplicarMedir();
+    });
+
+    // Un clic (sin arrastrar) sobre el visor elige un vértice
+    let clicInicio = null;
+
+    lienzo.addEventListener("pointerdown", e => {
+      if (e.button === 0) clicInicio = { x: e.clientX, y: e.clientY, t: Date.now() };
+    });
+
+    lienzo.addEventListener("pointerup", e => {
+      const inicio = clicInicio;
+      clicInicio = null;
+      if (!midiendo || !inicio) return;
+
+      const movimiento = Math.hypot(e.clientX - inicio.x, e.clientY - inicio.y);
+      if (movimiento < 5 && Date.now() - inicio.t < 600) elegirVertice(e.clientX, e.clientY);
+    });
+
+    /* ---------------------------------------------------------
+       MENSAJES DE ESTADO
+    --------------------------------------------------------- */
+    function mostrarEstado(texto) {
+      estado.textContent = texto;
+      estado.style.display = "flex";
+    }
+
+    function ocultarEstado() {
+      estado.style.display = "none";
+    }
+
+    /* ---------------------------------------------------------
+       GESTIÓN DEL MODELO (cargar, mostrar, sustituir)
+    --------------------------------------------------------- */
+    let modeloActual = null;
+    let mmPorUnidad = 1;      // milímetros que mide una unidad del modelo cargado
+    let nombreModelo = "";    // nombre del archivo cargado (para el enlace)
+    let poseInicial = null;   // posición y giro de la pieza justo después de cargarla
+    let idCarga = 0;
+
+    function liberarRecursos(objeto) {
+      objeto.traverse(o => {
+        if (o.geometry) o.geometry.dispose();
+        const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+        mats.forEach(m => {
+          if (m === materialAristas || m === materialPuntosMedir) return;
+          Object.values(m).forEach(v => { if (v && v.isTexture) v.dispose(); });
+          m.dispose();
+        });
+      });
+    }
+
+    function limpiarModelo() {
+      if (!modeloActual) return;
+      pivote.remove(modeloActual);
+      pivote.quaternion.identity();
+      liberarRecursos(modeloActual);
+      modeloActual = null;
+      capasAristas.length = 0;
+      capasOcultas.length = 0;
+      materialesOcultas.length = 0;
+      materialesSolidos.clear();
+      midiendo = false;
+      seleccion = [];
+      capasPuntosMedir.length = 0;
+      aplicarMedir();
+      reiniciarEstiloPieza();
+      aplicarSuelo();
+      hayCambios = true;
+    }
+
+    // Reparto de las rayas de las aristas ocultas. En las aristas paralelas a un eje la raya
+    // se calcula con la coordenada absoluta sobre ese eje, así que varias aristas ocultas
+    // que se superponen en pantalla (vistas Left, Right, Top...) tienen las rayas alineadas
+    // y se ven como una sola línea discontinua. En el resto de aristas la raya sigue la
+    // longitud recorrida a lo largo de la línea.
+    // Las coordenadas se pasan al espacio de la pieza entera (matriz de cada malla), para
+    // que las aristas de mallas distintas (p. ej. columnas y base) usen la misma referencia.
+    function asignarDistanciasOcultas(geometria, matriz) {
+      const inicio = geometria.attributes.instanceStart;
+      const fin = geometria.attributes.instanceEnd;
+      const distancias = new Float32Array(inicio.count * 2);
+      const a = new THREE.Vector3();
+      const b = new THREE.Vector3();
+      const dir = new THREE.Vector3();
+      let acumulado = 0;
+
+      for (let i = 0; i < inicio.count; i++) {
+        a.fromBufferAttribute(inicio, i).applyMatrix4(matriz);
+        b.fromBufferAttribute(fin, i).applyMatrix4(matriz);
+        dir.subVectors(b, a);
+        const longitud = dir.length();
+        if (longitud > 0) dir.divideScalar(longitud);
+
+        const ejes = ["x", "y", "z"];
+        const principal = ejes.reduce((mejor, eje) =>
+          Math.abs(dir[eje]) > Math.abs(dir[mejor]) ? eje : mejor, "x");
+
+        if (Math.abs(dir[principal]) > 0.9999) {
+          distancias[i * 2] = a[principal];
+          distancias[i * 2 + 1] = b[principal];
+        } else {
+          distancias[i * 2] = acumulado;
+          acumulado += longitud;
+          distancias[i * 2 + 1] = acumulado;
+        }
+      }
+
+      const buffer = new THREE.InstancedInterleavedBuffer(distancias, 2, 1);
+      geometria.setAttribute("instanceDistanceStart", new THREE.InterleavedBufferAttribute(buffer, 1, 0));
+      geometria.setAttribute("instanceDistanceEnd", new THREE.InterleavedBufferAttribute(buffer, 1, 1));
+    }
+
+    function prepararCapas(objeto) {
+      const mallas = [];
+      objeto.traverse(o => { if (o.isMesh) mallas.push(o); });
+
+      // Todas las aristas ocultas comparten un mismo material, con rayas que se miden según
+      // el tamaño de la pieza entera: así las de mallas distintas tienen la misma longitud
+      objeto.updateMatrixWorld(true);
+      const radioPieza = new THREE.Box3().setFromObject(objeto)
+        .getSize(new THREE.Vector3()).length() / 2 || 1;
+
+      const materialOculta = new LineMaterial({
+        dashed: true,
+        dashSize: radioPieza * RAYA_OCULTAS,
+        gapSize: radioPieza * HUECO_OCULTAS,
+        depthFunc: THREE.GreaterDepth,
+        depthWrite: false
+      });
+      materialesOcultas.push(materialOculta);
+
+      mallas.forEach(malla => {
+        // Material sólido: se empuja hacia atrás para que las aristas se vean completas
+        // (el factor se calcula en ajustarProfundidadSolidos según el grosor)
+        const mats = Array.isArray(malla.material) ? malla.material : [malla.material];
+        mats.forEach(m => {
+          m.polygonOffset = true;
+          m.polygonOffsetUnits = 1;
+          if (!materialesSolidos.has(m)) {
+            aplicarRejillaPieza(m);
+            materialesSolidos.add(m);
+            originalesMateriales.set(m, {
+              color: m.color.clone(),
+              map: m.map || null,
+              vertexColors: m.vertexColors,
+              transparent: m.transparent,
+              opacity: m.opacity
+            });
+          }
+        });
+
+        // Aristas marcadas (líneas con grosor ajustable)
+        const geometriaAristas = new THREE.EdgesGeometry(malla.geometry, anguloAristas);
+        const geometriaLineas = new LineSegmentsGeometry().fromEdgesGeometry(geometriaAristas);
+        geometriaAristas.dispose();
+
+        const aristas = new LineSegments2(geometriaLineas, materialAristas);
+        malla.add(aristas);
+        capasAristas.push(aristas);
+
+        // Aristas ocultas: las mismas líneas, discontinuas y dibujadas solo donde la
+        // pieza las tapa
+        asignarDistanciasOcultas(geometriaLineas, malla.matrixWorld);
+        const ocultas = new LineSegments2(geometriaLineas, materialOculta);
+        ocultas.renderOrder = 1;   // después del sólido, para comparar con su profundidad
+        malla.add(ocultas);
+        capasOcultas.push(ocultas);
+      });
+
+      colorOriginalHex = colorRepresentativo(mallas);
+      opacidadOriginal = opacidadRepresentativa(mallas);
+      sincronizarOcultas();
+      ajustarProfundidadSolidos();
+    }
+
+    // Giro inicial por URL (?rotx, ?roty, ?rotz, en grados). Se aplica sobre los ejes
+    // del mundo en este orden: primero X, después Y y por último Z.
+    const giroInicial = {
+      x: parseFloat(parametros.get("rotx")) || 0,
+      y: parseFloat(parametros.get("roty")) || 0,
+      z: parseFloat(parametros.get("rotz")) || 0
+    };
+
+    const EJES_MUNDO = {
+      x: new THREE.Vector3(1, 0, 0),
+      y: new THREE.Vector3(0, 1, 0),
+      z: new THREE.Vector3(0, 0, 1)
+    };
+
+    // Caja de la pieza en el espacio del pivote (sin contar el giro que haya aplicado el bloqueo)
+    function cajaDeLaPieza() {
+      const giro = pivote.quaternion.clone();
+      pivote.quaternion.identity();
+      pivote.updateMatrixWorld(true);
+
+      const caja = new THREE.Box3().setFromObject(modeloActual);
+
+      pivote.quaternion.copy(giro);
+      pivote.updateMatrixWorld(true);
+      return caja;
+    }
+
+    // Gira la pieza 90° sobre un eje del mundo y la vuelve a centrar
+    function girarPieza(eje) {
+      if (!modeloActual) return;
+
+      // El eje del mundo se expresa en el espacio del pivote (que puede estar girado)
+      const ejeLocal = EJES_MUNDO[eje].clone()
+        .applyQuaternion(pivote.quaternion.clone().invert());
+      modeloActual.rotateOnWorldAxis(ejeLocal, Math.PI / 2);
+
+      const centro = cajaDeLaPieza().getCenter(new THREE.Vector3());
+      modeloActual.position.sub(centro);
+
+      aplicarSuelo();
+      hayCambios = true;
+    }
+
+    function encuadrar(objeto) {
+      // Esquina mínima de la pieza (en su propio espacio, antes de girarla):
+      // origen de la rejilla sobre la pieza
+      uRejilla.uOrigen.value.copy(new THREE.Box3().setFromObject(objeto).min);
+
+      // Giro inicial
+      Object.keys(giroInicial).forEach(eje => {
+        if (giroInicial[eje]) {
+          objeto.rotateOnWorldAxis(EJES_MUNDO[eje], THREE.MathUtils.degToRad(giroInicial[eje]));
+        }
+      });
+      objeto.updateMatrixWorld(true);
+
+      const caja = new THREE.Box3().setFromObject(objeto);
+      const centro = caja.getCenter(new THREE.Vector3());
+      const diagonal = caja.getSize(new THREE.Vector3()).length() || 1;
+
+      objeto.position.sub(centro);
+      poseInicial = {
+        posicion: objeto.position.clone(),
+        cuaternion: objeto.quaternion.clone()
+      };
+
+      distanciaCamara = diagonal * 1.2;
+      mitadAlto = diagonal * 0.5;
+      camara.near = distanciaCamara / 100;
+      camara.far = distanciaCamara * 100;
+      actualizarProyeccion(contenedor.clientWidth / contenedor.clientHeight || 1);
+
+      controles.minZoom = 0.2;
+      controles.maxZoom = 10;
+
+      irAVista(orientacionInicial);
+    }
+
+    function mostrarModelo(objeto) {
+      modeloActual = objeto;
+      pivote.add(objeto);
+      prepararCapas(objeto);
+      iniciarEstiloPieza();
+      encuadrar(objeto);
+      aplicarSuelo();
+      aplicarVista();
+      ocultarEstado();
+      ajustarTamano();
+    }
+
+    /**
+     * Carga un modelo desde una URL (servidor o archivo local).
+     * esTemporal = true cuando la URL se creó con URL.createObjectURL.
+     */
+    function cargarModelo(url, extension, nombreVisible, esTemporal, mensajeError) {
+      const id = ++idCarga;
+      mmPorUnidad = unidadParaFormato(extension);
+      mostrarEstado("Cargando «" + nombreVisible + "»…");
+
+      const liberarUrl = () => { if (esTemporal) URL.revokeObjectURL(url); };
+
+      const alCargar = objeto => {
+        liberarUrl();
+        if (id !== idCarga) { liberarRecursos(objeto); return; }
+        limpiarModelo();
+        nombreModelo = nombreVisible;
+        entradaNombre.value = nombreVisible;
+        entradaNombre.title = nombreVisible;
+        mostrarModelo(objeto);
+      };
+
+      const alFallar = error => {
+        liberarUrl();
+        if (id !== idCarga) return;
+        console.error(error);
+        limpiarModelo();
+        nombreModelo = "";
+        entradaNombre.value = "";
+        entradaNombre.title = "Archivo abierto";
+        mostrarEstado(mensajeError);
+      };
+
+      if (extension === "stl") {
+        new STLLoader().load(url, geometria => {
+          const material = new THREE.MeshStandardMaterial({
+            color: COLOR_SOLIDO_STL, metalness: 0.1, roughness: 0.6
+          });
+          alCargar(new THREE.Mesh(geometria, material));
+        }, undefined, alFallar);
+      } else if (extension === "glb" || extension === "gltf") {
+        new GLTFLoader().load(url, gltf => alCargar(gltf.scene), undefined, alFallar);
+      } else if (extension === "3mf") {
+        new ThreeMFLoader().load(url, alCargar, undefined, alFallar);
+      } else {
+        liberarUrl();
+        mostrarEstado("Formato no admitido. Usa: " + FORMATOS);
+      }
+    }
+
+    /* ---------------------------------------------------------
+       CARGA DESDE EL ORDENADOR (botón y arrastrar y soltar)
+    --------------------------------------------------------- */
+    function cargarArchivoLocal(archivo) {
+      // Si el botón "Subir archivo" está oculto, tampoco se admite arrastrar y soltar
+      if (!archivo || botonArchivo.hidden) return;
+
+      const extension = archivo.name.split(".").pop().toLowerCase();
+      if (!EXTENSIONES.includes(extension)) {
+        mostrarEstado("Formato no admitido. Usa: " + FORMATOS);
+        return;
+      }
+
+      cargarModelo(
+        URL.createObjectURL(archivo),
+        extension,
+        archivo.name,
+        true,
+        "No se pudo leer «" + archivo.name + "». Comprueba que es un archivo 3D válido."
+      );
+    }
+
+    botonArchivo.addEventListener("click", () => entradaArchivo.click());
+
+    entradaArchivo.addEventListener("change", () => {
+      cargarArchivoLocal(entradaArchivo.files[0]);
+      entradaArchivo.value = ""; // permite volver a elegir el mismo archivo
+    });
+
+    ["dragenter", "dragover"].forEach(tipo => {
+      contenedor.addEventListener(tipo, e => {
+        e.preventDefault();
+        if (!botonArchivo.hidden) contenedor.classList.add("arrastrando");
+      });
+    });
+
+    ["dragleave", "drop"].forEach(tipo => {
+      contenedor.addEventListener(tipo, e => {
+        e.preventDefault();
+        contenedor.classList.remove("arrastrando");
+      });
+    });
+
+    contenedor.addEventListener("drop", e => {
+      cargarArchivoLocal(e.dataTransfer.files[0]);
+    });
+
+    // Devuelve la pieza y la cámara a la posición de partida, como al cargar el modelo
+    botonCentrar.addEventListener("click", () => {
+      if (!modeloActual || !poseInicial) return;
+
+      pivote.quaternion.identity();
+      modeloActual.position.copy(poseInicial.posicion);
+      modeloActual.quaternion.copy(poseInicial.cuaternion);
+      irAVista("iso");   // siempre la vista isométrica, aunque la URL pida otra vista inicial
+      aplicarSuelo();
+    });
+
+    botonGirarX.addEventListener("click", () => girarPieza("x"));
+    botonGirarY.addEventListener("click", () => girarPieza("y"));
+    botonGirarZ.addEventListener("click", () => girarPieza("z"));
+
+    /* ---------------------------------------------------------
+       CARGA INICIAL DESDE EL SERVIDOR (parámetro ?modelo=...)
+    --------------------------------------------------------- */
+    const modelo = parametros.get("modelo") || MODELO_POR_DEFECTO;
+
+    if (modelo) {
+      cargarModelo(
+        "./models/" + encodeURIComponent(modelo),
+        modelo.split(".").pop().toLowerCase(),
+        modelo,
+        false,
+        "No se pudo cargar «" + modelo + "». Comprueba que existe en la carpeta models, o elige un archivo."
+      );
+    } else {
+      mostrarEstado("Elige o suelta aquí un archivo (" + FORMATOS + ")");
+    }
+
+    /* ---------------------------------------------------------
+       FONDO
+    --------------------------------------------------------- */
+    let fondoActual = "fondo2";
+
+    // Valores de ?fondo=: fondo1, fondo2 o fondotr (transparente)
+    function cambiarFondo(nombre) {
+      fondoActual = ["fondo1", "fondo2", "fondotr"].includes(nombre) ? nombre : "fondo2";
+
+      // En el fondo transparente se quita el color y la clase "transparente" dibuja el tablero
+      contenedor.style.background =
+        fondoActual === "fondo1" ? "var(--fondo1)"
+        : fondoActual === "fondo2" ? "var(--fondo2)"
+        : "";
+      contenedor.classList.toggle("transparente", fondoActual === "fondotr");
+
+      botonFondo1.classList.toggle("activo", fondoActual === "fondo1");
+      botonFondo2.classList.toggle("activo", fondoActual === "fondo2");
+      botonFondoTr.classList.toggle("activo", fondoActual === "fondotr");
+    }
+
+    botonFondo1.addEventListener("click", () => cambiarFondo("fondo1"));
+    botonFondo2.addEventListener("click", () => cambiarFondo("fondo2"));
+    botonFondoTr.addEventListener("click", () => cambiarFondo("fondotr"));
+
+    // Colores de Fondo1 y Fondo2 por URL: ?colorfondo1=RRGGBB y ?colorfondo2=RRGGBB (HEX sin #).
+    // Si no se indican (o no son válidos), se usan los del CSS (--fondo1 y --fondo2, arriba).
+    const coloresFondo = {};   // colores pedidos por URL (para el enlace 🔗)
+
+    [["fondo1", botonFondo1], ["fondo2", botonFondo2]].forEach(([nombre, boton]) => {
+      const hex = normalizarHex(parametros.get("color" + nombre));
+      if (!hex) return;
+
+      coloresFondo[nombre] = hex;
+      document.documentElement.style.setProperty("--" + nombre, hex);   // fondo del visor y del botón
+
+      // Texto negro o blanco en el botón, según lo claro que sea el color
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      boton.style.color = 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#000" : "#fff";
+    });
+
+    cambiarFondo(parametros.get("fondo"));
+
+    /* ---------------------------------------------------------
+       TAMAÑO
+    --------------------------------------------------------- */
+    function cambiarTamano(tamano) {
+      const alturas = {
+        small: "300px",
+        medium: "450px",
+        large: "65vh"
+      };
+
+      selectorTamano.value = tamano;
+      contenedor.style.height = alturas[tamano];
+    }
+
+    selectorTamano.addEventListener("change", () => {
+      cambiarTamano(selectorTamano.value);
+    });
+
+    const tamanosPermitidos = ["small", "medium", "large"];
+    const tamanoSolicitado = parametros.get("tamano");
+
+    cambiarTamano(
+      tamanosPermitidos.includes(tamanoSolicitado) ? tamanoSolicitado : "medium"
+    );
+
+    /* ---------------------------------------------------------
+       VISIBILIDAD DE LOS CONTROLES (?show...=0|1)
+    --------------------------------------------------------- */
+    // Cada control se oculta o se muestra con "show" + su nombre (data-mostrar),
+    // por ejemplo ?showgirar=0. Con ?showtodos=0 se ocultan todos y se muestran
+    // solo los que lleven =1 (por ejemplo ?showtodos=0&showcentrar=1).
+    const mostrarPorDefecto = parametros.get("showtodos") !== "0";
+    const controlesConNombre = [...document.querySelectorAll("[data-mostrar]")];
+
+    controlesConNombre.forEach(el => {
+      const valor = parametros.get("show" + el.dataset.mostrar);
+      if (valor === "1") el.hidden = false;
+      else if (valor === "0") el.hidden = true;
+      else el.hidden = !mostrarPorDefecto;
+    });
+
+    // Si no queda ningún control visible, se oculta también la barra (sin hueco)
+    document.getElementById("barra").hidden = controlesConNombre.every(el => el.hidden);
+
+    /* ---------------------------------------------------------
+       ARRANQUE
+    --------------------------------------------------------- */
+    irAVista(orientacionInicial);
+    aplicarBloqueo();
+    aplicarMedir();
+    aplicarSuelo();
+    aplicarVista();
+    ajustarTamano();
+    animar();
+  </script>
+</body>
+</html>
