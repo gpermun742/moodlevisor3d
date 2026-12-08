@@ -1,3 +1,3 @@
-Se necesita un html llammado index para funcionar en github.
+Se necesita un html llamado index para funcionar en github.
 
 index.html vacío, el visor será un html aparte.
